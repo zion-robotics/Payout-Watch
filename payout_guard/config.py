@@ -21,8 +21,9 @@ WELL_KNOWN_SYMBOLS = {"SOL", "USDC", "USDT", "PYUSD", "USDG", "BTC", "ETH"}
 NATIVE_ADDRESS = "11111111111111111111111111111111"
 
 # Thresholds (fractions). Change here, nowhere else.
-PEG_WATCH = 0.005      # 0.5% away from $1
-PEG_WARN = 0.02        # 2% away from $1
+DEFAULT_PEG_WATCH = 0.005                                  # 0.5% away from $1
+PEG_WATCH = float(os.getenv("PEG_WATCH", DEFAULT_PEG_WATCH))   # lower it in .env only for a demo
+PEG_WARN = float(os.getenv("PEG_WARN", 0.02))              # 2% away from $1
 SELL_WATCH = 0.005     # sale is 0.5% of pool liquidity
 SELL_WARN = 0.02       # sale is 2% of pool liquidity
 THIN_LIQUIDITY_USD = 10_000

@@ -17,7 +17,7 @@ def test_every_command_is_registered_without_errors():
     bot.register_handlers(app)          # would raise if a name were shadowed or missing
     names = {c for h in app.handlers for c in h.commands}
     assert {"start", "help", "add", "remove", "wallets", "check", "brief",
-            "sell", "why", "mode", "alerts", "weekly"} <= names
+            "sell", "why", "mode", "alerts", "weekly", "daily", "alertcheck"} <= names
 
 
 def test_main_has_no_name_that_hides_a_handler():
@@ -32,3 +32,40 @@ def test_main_stops_cleanly_without_a_token(monkeypatch):
     monkeypatch.setattr(bot.C, "TELEGRAM_TOKEN", "")
     with pytest.raises(SystemExit):
         bot.main()
+
+
+def _patch_reports(monkeypatch):
+    sys.path.insert(0, os.path.dirname(__file__))
+    from test_flow import RealUsdcCG, W
+    from payout_guard.service import build_report as real_build
+    monkeypatch.setattr(bot, "build_report", lambda cg_, addr, sell=None: real_build(RealUsdcCG(), addr, sell))
+    return W
+
+
+def test_send_daily_sends_brief_and_saves_snapshot(monkeypatch):
+    import asyncio
+    from payout_guard import db
+    W = _patch_reports(monkeypatch)
+    db.init(); db.add_wallet(501, W)
+
+    class FakeBot:
+        sent = []
+        async def send_message(self, chat_id, text, **kw):
+            self.sent.append((chat_id, text))
+
+    fb = FakeBot()
+    asyncio.run(bot.send_daily(fb, db.user(501)))
+    assert fb.sent and "Payout Watch brief" in fb.sent[0][1] and fb.sent[0][0] == 501
+    assert db.snapshot_before(501, W, 0) is not None
+
+
+def test_alertcheck_baseline_then_demo_threshold_alert(monkeypatch):
+    import asyncio
+    from payout_guard import db, config
+    W = _patch_reports(monkeypatch)
+    db.init(); db.add_wallet(502, W)
+    assert asyncio.run(bot.find_alerts(db.user(502))) == []          # first look: baseline only
+    monkeypatch.setattr(config, "PEG_WATCH", 0.0002)                  # demo threshold, labelled
+    found = asyncio.run(bot.find_alerts(db.user(502)))
+    assert found and "away from $1" in found[0] and "[demo threshold" in found[0]
+    assert asyncio.run(bot.find_alerts(db.user(502))) == []          # no repeat

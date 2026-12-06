@@ -28,7 +28,9 @@ WELCOME = (
     "/wallets  /remove <address>\n"
     "/mode plain|detail|pidgin\n"
     "/alerts on|off\n"
-    "/weekly  what changed this week\n\n"
+    "/weekly  what changed this week\n"
+    "/daily  send today's brief now\n"
+    "/alertcheck  look for alerts now\n\n"
     "Daily brief comes at 8:00 am Lagos time. Data by CoinGecko API."
 )
 
@@ -195,15 +197,32 @@ async def _weekly_text(cid):
 
 
 # ---- scheduled jobs (the agent works on its own) ----
+async def send_daily(bot, u):
+    """The same work as the 8:00 am brief. Used by the job and by /daily."""
+    for addr in db.wallets(u["chat_id"]):
+        try:
+            rep = await run(build_report, cg, addr)
+            db.save_snapshot(u["chat_id"], addr, rep["total_usd"])
+            await send_long(bot, u["chat_id"], build_brief(rep, u["mode"]))
+        except Exception as e:
+            log.warning("daily brief failed: %s", e)
+
+
+async def find_alerts(u):
+    """The same work as the 10-minute alert job. Used by the job and by /alertcheck."""
+    found = []
+    for addr in db.wallets(u["chat_id"]):
+        try:
+            rep = await run(build_report, cg, addr)
+            found += alerts.detect(u["chat_id"], rep, u["mode"])
+        except Exception as e:
+            log.warning("alert check failed: %s", e)
+    return found
+
+
 async def job_daily(ctx: ContextTypes.DEFAULT_TYPE):
     for u in db.all_users():
-        for addr in db.wallets(u["chat_id"]):
-            try:
-                rep = await run(build_report, cg, addr)
-                db.save_snapshot(u["chat_id"], addr, rep["total_usd"])
-                await send_long(ctx.bot, u["chat_id"], build_brief(rep, u["mode"]))
-            except Exception as e:
-                log.warning("daily brief failed: %s", e)
+        await send_daily(ctx.bot, u)
 
 
 async def job_weekly(ctx: ContextTypes.DEFAULT_TYPE):
@@ -217,20 +236,36 @@ async def job_weekly(ctx: ContextTypes.DEFAULT_TYPE):
 
 async def job_alerts(ctx: ContextTypes.DEFAULT_TYPE):
     for u in db.all_users():
-        if not u["alerts"]:
-            continue
-        for addr in db.wallets(u["chat_id"]):
-            try:
-                rep = await run(build_report, cg, addr)
-                for m in alerts.detect(u["chat_id"], rep, u["mode"]):
-                    await ctx.bot.send_message(u["chat_id"], m)
-            except Exception as e:
-                log.warning("alert check failed: %s", e)
+        if u["alerts"]:
+            for m in await find_alerts(u):
+                await ctx.bot.send_message(u["chat_id"], m)
+
+
+async def daily_cmd(update, ctx):
+    cid = update.effective_chat.id
+    if not db.wallets(cid):
+        return await update.message.reply_text("Add a wallet first: /add <address>")
+    await update.message.reply_text("Sending today's brief now (same as the 8:00 am one)...")
+    await send_daily(ctx.bot, db.user(cid))
+
+
+async def alertcheck_cmd(update, ctx):
+    cid = update.effective_chat.id
+    if not db.wallets(cid):
+        return await update.message.reply_text("Add a wallet first: /add <address>")
+    found = await find_alerts(db.user(cid))
+    if not found:
+        return await update.message.reply_text(
+            "Checked now: no new alerts.\nThe first check of a wallet only saves a baseline. "
+            "After that, an alert fires when something gets worse.")
+    for m in found:
+        await update.message.reply_text(m)
 
 
 HANDLERS = [("start", start), ("help", start), ("add", add), ("remove", remove),
             ("wallets", wallets), ("check", check), ("brief", check), ("sell", sell),
-            ("why", why), ("mode", mode), ("alerts", alerts_cmd), ("weekly", weekly)]
+            ("why", why), ("mode", mode), ("alerts", alerts_cmd), ("weekly", weekly),
+            ("daily", daily_cmd), ("alertcheck", alertcheck_cmd)]
 
 
 def register_handlers(app):
