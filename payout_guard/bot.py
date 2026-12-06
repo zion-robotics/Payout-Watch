@@ -228,22 +228,29 @@ async def job_alerts(ctx: ContextTypes.DEFAULT_TYPE):
                 log.warning("alert check failed: %s", e)
 
 
+HANDLERS = [("start", start), ("help", start), ("add", add), ("remove", remove),
+            ("wallets", wallets), ("check", check), ("brief", check), ("sell", sell),
+            ("why", why), ("mode", mode), ("alerts", alerts_cmd), ("weekly", weekly)]
+
+
+def register_handlers(app):
+    for name, fn in HANDLERS:
+        app.add_handler(CommandHandler(name, fn))
+
+
 def main():
     logging.basicConfig(level=logging.INFO)
     if not C.TELEGRAM_TOKEN:
         raise SystemExit("TELEGRAM_TOKEN missing in .env")
     db.init()
     app = Application.builder().token(C.TELEGRAM_TOKEN).build()
-    for name, fn in [("start", start), ("help", start), ("add", add), ("remove", remove),
-                     ("wallets", wallets), ("check", check), ("brief", check), ("sell", sell),
-                     ("why", why), ("mode", mode), ("alerts", alerts_cmd), ("weekly", weekly)]:
-        app.add_handler(CommandHandler(name, fn))
+    register_handlers(app)
     tz = ZoneInfo(C.TIMEZONE)
     app.job_queue.run_daily(job_daily, time=dtime(8, 0, tzinfo=tz))
     app.job_queue.run_daily(job_weekly, time=dtime(8, 30, tzinfo=tz), days=(0,))
     app.job_queue.run_repeating(job_alerts, interval=600, first=60)
     port = os.getenv("PORT")          # set by hosts like Render; local runs skip this
     if port:
-        from .health import start
-        start(int(port))
+        from .health import start as start_health   # own name, so it never hides the /start handler
+        start_health(int(port))
     app.run_polling()
