@@ -173,3 +173,20 @@ def test_llm_cannot_drop_the_risk_label_or_the_estimate_note(monkeypatch):
     monkeypatch.setattr(explain, "llm_polish", lambda f, keep=(): "You hold $12.50, about N17,000.")
     text = explain.build_brief(_fake_report(), "plain")
     assert "Naira figures are estimates." in text
+
+
+def test_sell_line_marks_what_if_and_peg_line_names_the_agreed_gap():
+    from payout_guard.explain import peg_line, sell_line
+    st = {"symbol": "USDC", "amount_usd": 500000.0, "held_usd": 11.02,
+          "peg": peg_check({"market": 0.9996, "pool": 0.9974}),
+          "sell": sell_check(500000, 14_000_000), "pool": {"name": "SOL / USDC", "reserve_usd": 14_000_000}}
+    assert "what-if" in sell_line(st, "plain") and "pass wetin" in sell_line(st, "pidgin")
+    st["amount_usd"] = 5.0
+    assert "what-if" not in sell_line(st, "plain")
+    assert "that both prices show" in peg_line(st, "plain")
+    assert "Gap from $1:" in peg_line(dict(st, peg=peg_check({"market": 0.9996})), "plain")
+
+
+def test_brief_has_no_triple_blank_lines():
+    text = build_brief(dict(_fake_report(), holdings=[], stables=[]), "plain", use_llm=False)
+    assert "\n\n\n" not in text

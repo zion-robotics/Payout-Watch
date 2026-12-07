@@ -106,7 +106,7 @@ def build_report(cg: CG, wallet: str, sell_usd=None):
             amount = sell_usd if sell_usd is not None else h["value_usd"]
             sell = sell_check(amount, (row["pool"] or {}).get("reserve_usd"))
             report["stables"].append({
-                "symbol": h["symbol"], "address": addr, "peg": peg, "sell": sell, "amount_usd": amount,
+                "symbol": h["symbol"], "address": addr, "held_usd": h["value_usd"], "peg": peg, "sell": sell, "amount_usd": amount,
                 "pool": row["pool"],
                 "srcs": list(dict.fromkeys(x for x in (prices_src, onchain_src, row.get("pool_src")) if x)),
             })

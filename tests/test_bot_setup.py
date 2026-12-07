@@ -15,7 +15,7 @@ class StubApp:
 def test_every_command_is_registered_without_errors():
     app = StubApp()
     bot.register_handlers(app)          # would raise if a name were shadowed or missing
-    names = {c for h in app.handlers for c in h.commands}
+    names = {c for h in app.handlers if hasattr(h, 'commands') for c in h.commands}
     assert {"start", "help", "add", "remove", "wallets", "check", "brief",
             "sell", "why", "mode", "alerts", "weekly", "daily", "alertcheck"} <= names
 
@@ -69,3 +69,30 @@ def test_alertcheck_baseline_then_demo_threshold_alert(monkeypatch):
     found = asyncio.run(bot.find_alerts(db.user(502)))
     assert found and "away from $1" in found[0] and "[demo threshold" in found[0]
     assert asyncio.run(bot.find_alerts(db.user(502))) == []          # no repeat
+
+
+def test_unknown_commands_and_pasted_addresses_are_handled():
+    from telegram.ext import MessageHandler
+    app = StubApp()
+    bot.register_handlers(app)
+    kinds = [h for h in app.handlers if isinstance(h, MessageHandler)]
+    assert len(kinds) == 2 and app.handlers[-1] is kinds[-1]       # unknown-command catcher is last
+
+
+def test_pasted_address_runs_a_check_and_other_text_gets_a_hint(monkeypatch):
+    import asyncio
+    sent, called = [], []
+
+    class Msg:
+        def __init__(self, text): self.text = text
+        async def reply_text(self, t, **k): sent.append(t)
+
+    class Upd:
+        def __init__(self, text): self.message = Msg(text)
+
+    async def fake_check(update, ctx, targets): called.append(targets)
+    monkeypatch.setattr(bot, "do_check", fake_check)
+    addr = "FUc4NrNsK4WCFxfB2LvkQCnPva3fabjdp32Lfm2gPJbA"
+    asyncio.run(bot.text_address(Upd(addr), None))
+    asyncio.run(bot.text_address(Upd("hello"), None))
+    assert called == [[addr]] and "Paste a Solana wallet address" in sent[0]

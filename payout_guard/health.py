@@ -1,4 +1,5 @@
 """Tiny web page so a host that expects a web service (and an uptime pinger) can see the bot is alive."""
+import socketserver
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -20,7 +21,16 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
 
+class _FastServer(HTTPServer):
+    def server_bind(self):
+        # HTTPServer normally looks up the machine's full hostname, which can take
+        # many seconds on Windows. We do not need it.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name = "localhost"
+        self.server_port = self.server_address[1]
+
+
 def start(port):
-    server = HTTPServer(("0.0.0.0", port), _Handler)
+    server = _FastServer(("0.0.0.0", port), _Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server

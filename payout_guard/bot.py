@@ -6,7 +6,7 @@ from datetime import time as dtime
 from zoneinfo import ZoneInfo
 
 from telegram import Update
-from telegram.ext import Application, CommandHandler, ContextTypes
+from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
 
 from . import alerts, config as C, db
 from .cg import CG, CGError
@@ -21,6 +21,7 @@ WELCOME = (
     "Payout Watch: know your Solana payout is safe before you cash out.\n\n"
     "It watches the wallet where you get paid.\n\n"
     "It only reads PUBLIC addresses. Never send me a seed phrase or private key.\n\n"
+    "Or just paste a wallet address and I will check it.\n\n"
     "/add <address>  save a wallet (up to 3)\n"
     "/check [address]  full check now (all saved wallets if no address)\n"
     "/sell <amount> [address]  can the pool handle this cash-out?\n"
@@ -71,8 +72,9 @@ async def add(update, ctx):
 
 
 async def remove(update, ctx):
-    if ctx.args:
-        db.remove_wallet(update.effective_chat.id, ctx.args[0])
+    if not ctx.args or not ADDR.match(ctx.args[0]):
+        return await update.message.reply_text("Usage: /remove <address>  (see /wallets)")
+    db.remove_wallet(update.effective_chat.id, ctx.args[0])
     await update.message.reply_text("Removed (if it was saved).")
 
 
@@ -95,12 +97,8 @@ async def _report_for(ctx, addr, sell=None):
     return rep
 
 
-async def check(update, ctx):
-    cid = update.effective_chat.id
-    user = db.user(cid)
-    targets = _targets(ctx.args, cid)
-    if not targets:
-        return await update.message.reply_text("Send an address: /check <address> (or /add one first)")
+async def do_check(update, ctx, targets):
+    user = db.user(update.effective_chat.id)
     await update.message.reply_text("Checking...")
     for addr in targets:
         try:
@@ -109,6 +107,25 @@ async def check(update, ctx):
             await update.message.reply_text(f"Could not read {short(addr)} right now: {e}")
             continue
         await reply_long(update, build_brief(rep, user["mode"]))
+
+
+async def check(update, ctx):
+    targets = _targets(ctx.args, update.effective_chat.id)
+    if not targets:
+        return await update.message.reply_text("Send an address: /check <address> (or /add one first)")
+    await do_check(update, ctx, targets)
+
+
+async def text_address(update, ctx):
+    """Paste a wallet address with no command and it gets checked."""
+    text = (update.message.text or "").strip()
+    if ADDR.match(text):
+        return await do_check(update, ctx, [text])
+    await update.message.reply_text("Paste a Solana wallet address to check it, or send /help.")
+
+
+async def unknown(update, ctx):
+    await update.message.reply_text("I do not know that command. Send /help for the list.")
 
 
 async def sell(update, ctx):
@@ -271,6 +288,8 @@ HANDLERS = [("start", start), ("help", start), ("add", add), ("remove", remove),
 def register_handlers(app):
     for name, fn in HANDLERS:
         app.add_handler(CommandHandler(name, fn))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_address))
+    app.add_handler(MessageHandler(filters.COMMAND, unknown))     # keep last: catches unknown commands
 
 
 def main():

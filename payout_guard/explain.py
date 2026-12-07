@@ -101,9 +101,12 @@ def peg_line(s, mode):
         return f"{s['symbol']}: no price data right now. Peg not checked."
     parts = ", ".join(f"${v:.4f} ({k})" for k, v in peg["prices"].items())
     dev = peg["deviation_pct"]
+    both = len(peg["prices"]) >= 2        # with two prices, the gap shown is the one both agree on
     if mode == "pidgin":
-        return f"{s['symbol']}: {parts}. Gap from $1 na {dev:.2f}%. {lab}."
-    return f"{s['symbol']}: {parts}. Gap from $1: {dev:.2f}%. {lab}."
+        word = "Gap from $1 wey both prices show na" if both else "Gap from $1 na"
+        return f"{s['symbol']}: {parts}. {word} {dev:.2f}%. {lab}."
+    word = "Gap from $1 that both prices show:" if both else "Gap from $1:"
+    return f"{s['symbol']}: {parts}. {word} {dev:.2f}%. {lab}."
 
 
 def sell_line(s, mode):
@@ -114,6 +117,12 @@ def sell_line(s, mode):
     txt = (f"Cash-out {s['symbol']}: selling {money(s['amount_usd'])} is "
            f"{sell['share_pct']:.3f}% of the deepest pool ({pool['name']}, "
            f"{money(pool['reserve_usd'])} liquidity). {lab}.")
+    held = s.get("held_usd")
+    if held is not None and s["amount_usd"] is not None and s["amount_usd"] > held * 1.0001:
+        if mode == "pidgin":
+            txt += f" Dis amount pass wetin dey di wallet ({money(held)}), so na just 'what if'."
+        else:
+            txt += f" This is more than the {money(held)} this wallet holds, so treat it as a what-if."
     return txt
 
 
@@ -264,7 +273,7 @@ def build_brief(r, mode="plain", use_llm=True):
         lines.append("Token-level data links: /why <number>")
     lines += ["", f"As of {r['time']}. Data by CoinGecko API.",
               "Not financial advice. This bot only reads public data and never asks for keys."]
-    return "\n".join(lines)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
 
 
 def why_text(r, n, mode="detail"):
