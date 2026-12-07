@@ -13,13 +13,13 @@ private key, or wallet connection, and it never moves funds.
 
 ## Screenshots
 
-|Check a wallet|Junk and lookalike tokens|
-|-|-|
-|!\[check](docs/check.jpg)|!\[junk](docs/junk.jpg)|
+| Check a wallet | Junk and lookalike tokens |
+|---|---|
+| ![check](docs/check.jpg) | ![junk](docs/junk.jpg) |
 
-|Cash-out size warning|Alert (demo threshold)|
-|-|-|
-|!\[sell](docs/sell.jpg)|!\[alert](docs/alert.jpg)|
+| Cash-out size warning | Alert (demo threshold) |
+|---|---|
+| ![sell](docs/sell.jpg) | ![alert](docs/alert.jpg) |
 
 ## What it does
 
